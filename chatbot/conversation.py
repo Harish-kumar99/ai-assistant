@@ -19,6 +19,7 @@ def run_chatbot():
     conversations = {}
     create_conversation(conversations, 1)
     active_conversation_id = set_active_conversation(1)
+    print(f"Active conversation: {active_conversation_id}")
     print("Hi, I'm your AI assistant. How can I help you?")
 
     while True:
