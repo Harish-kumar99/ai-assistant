@@ -5,7 +5,8 @@ from chatbot.database import (
     get_messages as db_get_messages,
     get_all_conversations,
     delete_conversation as db_delete_conversation,
-    clear_messages
+    clear_messages,
+    get_conversation as db_get_conversation,
 )
 
 def create_conversation():
@@ -16,16 +17,15 @@ def create_conversation():
     return conversation_id
 
 def get_conversation(conversation_id):
-    conversations = get_all_conversations()
+    conversation = db_get_conversation(conversation_id)
 
-    for conversation in conversations:
-        if conversation["id"] == conversation_id:
-            return {
-                "id": conversation_id,
-                "messages": db_get_messages(conversation_id)
-            }
+    if conversation is None:
+        return None
 
-    return None
+    return {
+        "id": conversation_id,
+        "messages": db_get_messages(conversation_id)
+    }
 
 def delete_conversation(conversation_id):
     return db_delete_conversation(conversation_id)

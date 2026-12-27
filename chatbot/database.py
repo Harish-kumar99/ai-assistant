@@ -1,30 +1,35 @@
 import sqlite3
+from contextlib import closing
+from chatbot.logger import logger
 
 def create_tables():
-    connection = get_db_connection()
+    with closing(get_db_connection()) as connection:
+        with connection:
+            cursor = connection.cursor()
 
-    cursor = connection.cursor()
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS conversations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
 
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS conversations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS messages (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    conversation_id INTEGER NOT NULL,
+                    role TEXT NOT NULL CHECK(role IN ('system', 'user', 'assistant')),
+                    content TEXT NOT NULL CHECK(length(trim(content)) > 0),
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (conversation_id)
+                        REFERENCES conversations(id) ON DELETE CASCADE
+                )
+            """)
 
-    cursor.execute("""
-    CREATE TABLE IF NOT EXISTS messages (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        conversation_id INTEGER NOT NULL,
-        role TEXT NOT NULL,
-        content TEXT NOT NULL,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
-    )
-    """)
-
-    connection.commit()
-    connection.close()
+            cursor.execute("""
+                CREATE INDEX IF NOT EXISTS idx_messages_conversation_id
+                ON messages(conversation_id)
+            """)
 
 def get_db_connection():
     connection = sqlite3.connect("chatbot.db")
@@ -33,157 +38,118 @@ def get_db_connection():
 
 def initialize_database():
     create_tables()
-    print("Database initialized successfully!")
+    logger.info("Database initialized successfully")
 
 def create_conversation():
-    connection = get_db_connection()
-    cursor = connection.cursor()
+    with closing(get_db_connection()) as connection:
+        with connection:
+            cursor = connection.cursor()
 
-    cursor.execute("INSERT INTO conversations DEFAULT VALUES")
+            cursor.execute(
+                "INSERT INTO conversations DEFAULT VALUES"
+            )
 
-    connection.commit()
+            conversation_id = cursor.lastrowid
 
-    conversation_id = cursor.lastrowid
-
-    connection.close()
-
-    return conversation_id
+        return conversation_id
 
 def save_message(conversation_id, role, content):
-    connection = get_db_connection()
-    cursor = connection.cursor()
+    
+    if role not in ("system", "user", "assistant"):
+        raise ValueError("Invalid message role")
 
-    cursor.execute(
-        """
-        INSERT INTO messages (conversation_id, role, content)
-        VALUES (?, ?, ?)
-        """,
-        (conversation_id, role, content)
-    )
+    if not content or not content.strip():
+        raise ValueError("Message content cannot be empty")
 
-    connection.commit()
-    connection.close()
+    with closing(get_db_connection()) as connection:
+        with connection:
+            cursor = connection.cursor()
+
+            cursor.execute(
+                """
+                INSERT INTO messages (conversation_id, role, content)
+                VALUES (?, ?, ?)
+                """,
+                (conversation_id, role, content)
+            )
 
 def get_messages(conversation_id):
-    connection = get_db_connection()
-    cursor = connection.cursor()
+    with closing(get_db_connection()) as connection:
+        cursor = connection.cursor()
 
-    cursor.execute(
-        """
-        SELECT role, content
-        FROM messages
-        WHERE conversation_id = ?
-        ORDER BY id ASC
-        """,
-        (conversation_id,)
-    )
+        cursor.execute(
+            """
+            SELECT role, content
+            FROM messages
+            WHERE conversation_id = ?
+            ORDER BY id ASC
+            """,
+            (conversation_id,)
+        )
 
-    messages = cursor.fetchall()
+        messages = cursor.fetchall()
 
-    connection.close()
-
-    return [
-        {
-            "role": role,
-            "content": content
-        }
-        for role, content in messages
-    ]
+        return [
+            {
+                "role": role,
+                "content": content
+            }
+            for role, content in messages
+        ]
 
 def get_all_conversations():
-    connection = get_db_connection()
-    cursor = connection.cursor()
+    with closing(get_db_connection()) as connection:
+        cursor = connection.cursor()
 
-    cursor.execute(
-        """
-        SELECT id, created_at
-        FROM conversations
-        ORDER BY id ASC
-        """
-    )
+        cursor.execute(
+            """
+            SELECT id, created_at
+            FROM conversations
+            ORDER BY id ASC
+            """
+        )
 
-    conversations = cursor.fetchall()
+        conversations = cursor.fetchall()
 
-    connection.close()
-
-    return [
-        {
-            "id": conversation_id,
-            "created_at": created_at
-        }
-        for conversation_id, created_at in conversations
-    ]
+        return [
+            {
+                "id": conversation_id,
+                "created_at": created_at
+            }
+            for conversation_id, created_at in conversations
+        ]
 
 def delete_conversation(conversation_id):
-    connection = get_db_connection()
-    cursor = connection.cursor()
+    with closing(get_db_connection()) as connection:
+        with connection:
+            cursor = connection.cursor()
 
-    cursor.execute(
-        "DELETE FROM conversations WHERE id = ?",
-        (conversation_id,)
-    )
+            cursor.execute(
+                "DELETE FROM conversations WHERE id = ?",
+                (conversation_id,)
+            )
 
-    connection.commit()
+            deleted = cursor.rowcount > 0
 
-    deleted = cursor.rowcount > 0
-
-    connection.close()
-
-    return deleted
-
-def migrate_messages_table():
-    connection = get_db_connection()
-    cursor = connection.cursor()
-
-    cursor.execute("""
-        CREATE TABLE messages_new (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            conversation_id INTEGER NOT NULL,
-            role TEXT NOT NULL,
-            content TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (conversation_id)
-                REFERENCES conversations(id) ON DELETE CASCADE
-        )
-    """)
-
-    cursor.execute("""
-    INSERT INTO messages_new (
-        id,
-        conversation_id,
-        role,
-        content,
-        created_at
-    )
-    SELECT
-        id,
-        conversation_id,
-        role,
-        content,
-        created_at
-    FROM messages
-    """)
-
-    cursor.execute("DROP TABLE messages")
-
-    cursor.execute("ALTER TABLE messages_new RENAME TO messages")
-
-    connection.commit()
-    connection.close()
+        return deleted
 
 def clear_messages(conversation_id):
-    connection = get_db_connection()
-    cursor = connection.cursor()
+    with closing(get_db_connection()) as connection:
+        with connection:
+            cursor = connection.cursor()
 
-    cursor.execute(
-        "DELETE FROM messages WHERE conversation_id = ?",
-        (conversation_id,)
-    )
+            cursor.execute(
+                "DELETE FROM messages WHERE conversation_id = ?",
+                (conversation_id,)
+            )
 
-    connection.commit()
-    connection.close()
+def get_conversation(conversation_id):
+    with closing(get_db_connection()) as connection:
+        cursor = connection.cursor()
 
+        cursor.execute(
+            "SELECT id FROM conversations WHERE id = ?",
+            (conversation_id,)
+        )
 
-if __name__ == "__main__":
-    migrate_messages_table()
-    print("Messages table migrated successfully!")
+        return cursor.fetchone()

@@ -11,6 +11,7 @@ from chatbot.conversation_manager import (
     get_messages,
     reset_conversation
 )
+from chatbot.logger import logger
 
 def get_user_input():
     return input("You: ")
@@ -20,7 +21,7 @@ def run_chatbot():
 
     active_conversation_id = create_conversation()
 
-    print(f"Active conversation: {active_conversation_id}")
+    logger.info("Active conversation: %s", active_conversation_id)
     print("Hi, I'm your AI assistant. How can I help you?")
 
     while True:
@@ -37,7 +38,7 @@ def run_chatbot():
 
         if user_message.lower() == "reset":
             reset_conversation(active_conversation)
-            print("Conversation reset!")
+            logger.info("Conversation reset")
             print("Hi, I'm your AI assistant. How can I help you?")
             continue
 

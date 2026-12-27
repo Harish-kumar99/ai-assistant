@@ -1,5 +1,6 @@
 import ollama
 from chatbot.config import MODEL_NAME
+from chatbot.logger import logger
 
 def get_ai_response(messages, temperature=0.7):
     try:
@@ -22,9 +23,9 @@ def get_ai_response(messages, temperature=0.7):
         return assistant_message
 
     except ollama.ResponseError as e:
-        print("Ollama error:", e)
+        logger.error("Ollama API error: %s", e)
 
     except Exception as e:
-        print("Something went wrong:", e)
+        logger.exception("Unexpected error while getting AI response")
 
     return None
