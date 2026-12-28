@@ -9,11 +9,9 @@ from chatbot.database import (
     get_conversation as db_get_conversation,
 )
 
-def create_conversation():
-    conversation_id = db_create_conversation()
-
+def create_conversation(mode):
+    conversation_id = db_create_conversation(mode)
     save_message(conversation_id, "system", SYSTEM_PROMPT)
-
     return conversation_id
 
 def get_conversation(conversation_id):
@@ -23,7 +21,8 @@ def get_conversation(conversation_id):
         return None
 
     return {
-        "id": conversation_id,
+        "id": conversation[0],
+        "mode": conversation[1],
         "messages": db_get_messages(conversation_id)
     }
 
