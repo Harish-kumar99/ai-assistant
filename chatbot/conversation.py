@@ -12,12 +12,22 @@ from chatbot.conversation_manager import (
     reset_conversation
 )
 from chatbot.logger import logger
+from chatbot.document_ingestion import ingest_pdf
+from chatbot.vector_store import collection
+from chatbot.rag import ask_question
 
 def get_user_input():
     return input("You: ")
 
 def run_chatbot():
     initialize_database()
+
+    # Ingest PDF only if the vector store is empty
+    if collection.count() == 0:
+        logger.info("No documents found. Starting PDF ingestion.")
+        ingest_pdf("sample.pdf")
+    else:
+        logger.info("Document already exists in vector store.")
 
     active_conversation_id = create_conversation()
 
@@ -93,6 +103,30 @@ def run_chatbot():
 
             continue
 
+        if user_message.lower().startswith("rag "):
+            question = user_message[4:].strip()
+
+            if not question:
+                print("Please provide a question.")
+                continue
+
+            # Save user's question
+            add_message(active_conversation, "user", question)
+
+            # Generate RAG response
+            conversation_history = [
+                message for message in messages
+                if message["role"] != "system"
+            ]
+
+            assistant_message = ask_question(question, conversation_history)
+
+            if assistant_message is None:
+                continue
+
+            # Save assistant's response
+            add_message(active_conversation, "assistant", assistant_message)
+            continue
 
         add_message(active_conversation, "user", user_message)
         assistant_message = get_ai_response(messages, temperature=TEMPERATURE)

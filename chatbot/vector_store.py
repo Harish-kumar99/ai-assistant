@@ -8,7 +8,7 @@ collection = client.get_or_create_collection(
 
 
 def store_embedding(chunk_id, text, embedding):
-    collection.add(
+    collection.upsert(
         ids=[str(chunk_id)],
         documents=[text],
         embeddings=[embedding]
@@ -22,6 +22,10 @@ def search_similar_chunks(query_embedding, limit=3):
     )
 
     return results
+
+def delete_embeddings(chunk_ids):
+    collection.delete(ids=[str(chunk_id) for chunk_id in chunk_ids])
+
 
 if __name__ == "__main__":
     from chatbot.embedding import generate_embedding

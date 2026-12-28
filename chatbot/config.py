@@ -1,5 +1,7 @@
 MODEL_NAME = "gemma3:1b"
 TEMPERATURE = 0.7
+RAG_DISTANCE_THRESHOLD = 0.9
+RAG_RETRIEVAL_LIMIT = 5
 SYSTEM_PROMPT = """
 You are a helpful AI assistant.
 
