@@ -5,60 +5,105 @@ from chatbot.ollama_client import get_ai_response
 from chatbot.config import RAG_DISTANCE_THRESHOLD, RAG_RETRIEVAL_LIMIT
 
 
-def ask_question(question, conversation_history=None):
-    # 1. Convert question into an embedding
-    query_embedding = generate_embedding(question)
+ACKNOWLEDGEMENTS = {
+    "ok", "okay", "cool", "thanks", "thank you",
+    "got it", "great", "nice", "understood",
+    "perfect", "awesome", "sure"
+}
 
-    # 2. Retrieve relevant PDF chunks
-    results = search_similar_chunks(query_embedding, limit=RAG_RETRIEVAL_LIMIT)
-    
-    # Check relevance using distance
+
+def ask_question(question, conversation_history=None, stream_callback=None):
+
+        # Handle simple conversational acknowledgements
+    normalized_question = question.lower().strip().rstrip("!.,")
+
+    if normalized_question in ACKNOWLEDGEMENTS:
+        return "Glad I could help!"
+
+    # 1. Get the previous user question for follow-up context
+    previous_user_question = None
+
+    if conversation_history:
+        previous_user_messages = [
+            message["content"]
+            for message in conversation_history
+            if message["role"] == "user"
+        ]
+
+        if previous_user_messages:
+            previous_user_question = previous_user_messages[-1]
+
+    # 2. Build the search query
+    search_query = question
+
+    if previous_user_question:
+        search_query = f"{previous_user_question} {question}"
+
+    query_embedding = generate_embedding(search_query)
+
+    # 3. Retrieve relevant PDF chunks
+    results = search_similar_chunks(
+        query_embedding,
+        limit=RAG_RETRIEVAL_LIMIT
+    )
+
     distances = results["distances"][0]
 
-    if not distances or distances[0] > RAG_DISTANCE_THRESHOLD :
+    if not distances or distances[0] > RAG_DISTANCE_THRESHOLD:
         print("I couldn't find relevant information in the document.")
         return
 
     retrieved_chunks = results["documents"][0]
 
-    # 3. Combine retrieved chunks into context
+    # 4. Combine retrieved chunks
     context = "\n\n".join(
         f"Document section {index + 1}:\n{chunk}"
         for index, chunk in enumerate(retrieved_chunks)
     )
 
-    # 4. Prepare prompt for Gemma
+    # 5. Prepare messages for Gemma
     messages = [
         {
             "role": "system",
             "content": (
                 "You are a document-based AI assistant. "
-                "Answer using only the provided document context and conversation history. "
-                "Use conversation history to understand follow-up questions. "
-                "Include all relevant information from the provided context. "
-                "Do not skip items when listing categories, types, or steps. "
-                "If the answer is not available in the document, say so."
+                "Answer using only the provided document context. "
+                "Use the previous question only to understand the topic "
+                "of the current follow-up question. "
+                "Always answer the current question, not the previous one. "
+                "Do not repeat previous answers. "
+                "When asked to list types, categories, or steps, "
+                "include all relevant items found in the context. "
+                "Do not use general knowledge to fill gaps. "
+                "If the answer is unavailable in the document, say so."
             )
         }
     ]
 
-    # Add previous conversation messages
-    if conversation_history:
-        messages.extend(conversation_history)
+    # 6. Add contextual information without previous assistant answers
+    conversation_context = ""
 
-    # Add current question with retrieved context
+    if previous_user_question:
+        conversation_context = (
+            f"Previous user question: {previous_user_question}\n"
+        )
+
     messages.append({
         "role": "user",
         "content": f"""
-        Context:
-        {context}
+{conversation_context}
 
-        Question:
-        {question}
-        """
+Document context:
+{context}
+
+Current question:
+{question}
+
+Answer the current question using the document context.
+"""
     })
 
-    # 5. Generate answer
+    # 7. Generate answer
     return get_ai_response(messages)
 
 

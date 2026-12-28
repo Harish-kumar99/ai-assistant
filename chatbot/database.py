@@ -10,9 +10,21 @@ def create_tables():
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS conversations (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    mode TEXT NOT NULL DEFAULT 'Normal Chat'
+                        CHECK(mode IN ('Normal Chat', 'Document Q&A')),
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
+
+            # Add mode column to existing databases if it doesn't exist
+            cursor.execute("PRAGMA table_info(conversations)")
+            columns = [column[1] for column in cursor.fetchall()]
+
+            if "mode" not in columns:
+                cursor.execute("""
+                    ALTER TABLE conversations
+                    ADD COLUMN mode TEXT NOT NULL DEFAULT 'Normal Chat'
+                """)
 
             cursor.execute("""
                 CREATE TABLE IF NOT EXISTS messages (
@@ -40,13 +52,14 @@ def initialize_database():
     create_tables()
     logger.info("Database initialized successfully")
 
-def create_conversation():
+def create_conversation(mode):
     with closing(get_db_connection()) as connection:
         with connection:
             cursor = connection.cursor()
 
             cursor.execute(
-                "INSERT INTO conversations DEFAULT VALUES"
+                "INSERT INTO conversations (mode) VALUES (?)",
+                (mode,)
             )
 
             conversation_id = cursor.lastrowid
@@ -103,7 +116,7 @@ def get_all_conversations():
 
         cursor.execute(
             """
-            SELECT id, created_at
+            SELECT id, mode, created_at
             FROM conversations
             ORDER BY id ASC
             """
@@ -112,12 +125,13 @@ def get_all_conversations():
         conversations = cursor.fetchall()
 
         return [
-            {
-                "id": conversation_id,
-                "created_at": created_at
-            }
-            for conversation_id, created_at in conversations
-        ]
+        {
+            "id": conversation_id,
+            "mode": mode,
+            "created_at": created_at
+        }
+        for conversation_id, mode, created_at in conversations
+]
 
 def delete_conversation(conversation_id):
     with closing(get_db_connection()) as connection:
@@ -148,7 +162,7 @@ def get_conversation(conversation_id):
         cursor = connection.cursor()
 
         cursor.execute(
-            "SELECT id FROM conversations WHERE id = ?",
+            "SELECT id, mode FROM conversations WHERE id = ?",
             (conversation_id,)
         )
 
